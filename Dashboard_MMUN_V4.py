@@ -223,7 +223,7 @@ MAPA_ARCHIVOS_MES = {
     9:  ('lleg_MMUN_sept_2026_MASTER.xlsx', 'sal_MMUN_sept_2026_MASTER.xlsx'),
     10: ('lleg_MMUN_oct_2026_MASTER.xlsx',  'sal_MMUN_oct_2026_MASTER.xlsx'),
     11: ('lleg_MMUN_nov_2026_MASTER.xlsx',  'sal_MMUN_nov_2026_MASTER.xlsx'),
-    12: ('lleg_MMUN_dic_2026_MASTER.xlsx',  'sal_MMUN_dic_2026_MASTER.xlsx')
+    12: ('lleg_MMUN_dec_2026_MASTER.xlsx',  'sal_MMUN_dec_2026_MASTER.xlsx')
 }
 
 @st.cache_data(ttl=3600)
@@ -233,10 +233,18 @@ def obtener_registro_dias_disponibles():
         arch_l, arch_s = MAPA_ARCHIVOS_MES[m]
         if os.path.exists(arch_l):
             try:
-                xls = pd.ExcelFile(arch_l)
-                for sheet in xls.sheet_names:
+                xls_l = pd.ExcelFile(arch_l)
+                xls_s = pd.ExcelFile(arch_s) if os.path.exists(arch_s) else None
+                for sheet in xls_l.sheet_names:
                     if sheet.startswith('2026-'):
-                        dias_dict[sheet] = (arch_l, arch_s)
+                        df_l_chk = limpiar_datos(pd.read_excel(xls_l, sheet_name=sheet), 'adep')
+                        has_l = not df_l_chk.empty
+                        has_s = False
+                        if xls_s and sheet in xls_s.sheet_names:
+                            df_s_chk = limpiar_datos(pd.read_excel(xls_s, sheet_name=sheet), 'ades')
+                            has_s = not df_s_chk.empty
+                        if has_l or has_s:
+                            dias_dict[sheet] = (arch_l, arch_s)
             except Exception: pass
     return dias_dict
 
@@ -372,13 +380,22 @@ with st.sidebar:
     registro_dias = obtener_registro_dias_disponibles()
     lista_dias_str = sorted(list(registro_dias.keys()))
     if not lista_dias_str:
-        st.error("No se encontraron hojas de días disponibles.")
+        st.error("No se encontraron hojas con datos disponibles.")
         st.stop()
         
-    fecha_defecto = datetime.datetime.strptime(lista_dias_str[-1], "%Y-%m-%d").date()
+    hoy = datetime.date.today()
+    ultima_fecha_datos = datetime.datetime.strptime(lista_dias_str[-1], "%Y-%m-%d").date()
+    dias_mes_actual = [d for d in lista_dias_str if d.startswith(hoy.strftime("%Y-%m"))]
+    if dias_mes_actual:
+        fecha_defecto = datetime.datetime.strptime(dias_mes_actual[-1], "%Y-%m-%d").date()
+    elif ultima_fecha_datos.year == hoy.year and ultima_fecha_datos.month >= hoy.month:
+        fecha_defecto = ultima_fecha_datos
+    else:
+        fecha_defecto = datetime.date(hoy.year, hoy.month, 1)
+
     fecha_seleccionada = st.date_input("Seleccione Fecha", value=fecha_defecto, min_value=datetime.date(2026, 1, 1), max_value=datetime.date(2026, 12, 31))
     dia_seleccionado_str = fecha_seleccionada.strftime("%Y-%m-%d")
-    arch_lleg, arch_sal = registro_dias.get(dia_seleccionado_str, MAPA_ARCHIVOS_MES.get(fecha_seleccionada.month, ('lleg_MMUN_nov_2026_MASTER.xlsx', 'sal_MMUN_nov_2026_MASTER.xlsx')))
+    arch_lleg, arch_sal = registro_dias.get(dia_seleccionado_str, MAPA_ARCHIVOS_MES.get(fecha_seleccionada.month, ('lleg_MMUN_dec_2026_MASTER.xlsx', 'sal_MMUN_dec_2026_MASTER.xlsx')))
 
     flujo = st.radio("Flujo de Tránsito:", ["Llegadas", "Salidas", "Llegadas y Salidas"], index=0)
     
